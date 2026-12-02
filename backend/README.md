@@ -717,3 +717,9 @@ Sprint 10 kapsamında ayrıca aşağıdaki dosyalar güncellenmiştir:
 - `src/routes/event-routes.js`
 - `.env.example`
 - `package.json` ve `package-lock.json`
+
+### Sprint 10 Newman testi
+
+Test koleksiyonu: requests/sprint10-auth.json
+
+Sonuç: 26 istek, 36 assertion, 0 başarısız test.
