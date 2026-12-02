@@ -10,24 +10,24 @@ import {
   deleteEvent,
 } from "../controllers/event-controller.js";
 
+import { authMiddleware } from "../middleware/auth.js";
+
 const router = Router();
 
-// GET /events
+// GET rotaları herkese açık.
 router.get("/", getEvents);
 
-// GET /events/upcoming
 router.get("/upcoming", getUpcomingEvents);
 
-// GET /events/:id
 router.get("/:id", getEventById);
 
-// POST /events
-router.post("/", createEvent);
+// POST: Token zorunlu.
+router.post("/", authMiddleware, createEvent);
 
-// PATCH /events/:id
-router.patch("/:id", updateEvent);
+// PATCH: Token zorunlu.
+router.patch("/:id", authMiddleware, updateEvent);
 
-// DELETE /events/:id
-router.delete("/:id", deleteEvent);
+// DELETE: Token zorunlu.
+router.delete("/:id", authMiddleware, deleteEvent);
 
 export default router;

@@ -18,6 +18,7 @@ const protectedFields = [
   "createdAt",
   "updatedAt",
   "__v",
+  "owner",
 ];
 
 // Arama metnindeki özel regex karakterlerini güvenli hale getirir.
@@ -25,6 +26,7 @@ function escapeRegex(value) {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
+// Mongoose doğrulama hatalarını yönetir.
 function handleValidationError(error, res) {
   if (
     error.name === "ValidationError" ||
@@ -43,6 +45,12 @@ function handleValidationError(error, res) {
   }
 
   return null;
+}
+
+// Etkinliğin mevcut kullanıcıya ait olup olmadığını kontrol eder.
+function isOwner(event, userId) {
+  return event.owner &&
+    event.owner.toString() === userId.toString();
 }
 
 // GET /events
@@ -133,10 +141,29 @@ export async function getEventById(req, res, next) {
 }
 
 // POST /events
-// Yeni etkinlik oluşturur.
+// Yalnızca giriş yapmış kullanıcı etkinlik oluşturabilir.
+// Owner bilgisi token'dan alınır.
 export async function createEvent(req, res, next) {
   try {
-    const newEvent = await Event.create(req.body ?? {});
+    const body = req.body;
+
+    if (
+      !body ||
+      typeof body !== "object" ||
+      Array.isArray(body)
+    ) {
+      return res.status(400).json({
+        error: {
+          message: "Geçersiz etkinlik verisi",
+        },
+      });
+    }
+
+    // Body'deki sahte owner değerinin üzerine token sahibi yazılır.
+    const newEvent = await Event.create({
+      ...body,
+      owner: req.user.id,
+    });
 
     return res.status(201).json(newEvent);
   } catch (error) {
@@ -151,11 +178,12 @@ export async function createEvent(req, res, next) {
 }
 
 // PATCH /events/:id
-// Etkinliğin yalnızca gönderilen alanlarını günceller.
+// Yalnızca etkinliğin sahibi güncelleme yapabilir.
 export async function updateEvent(req, res, next) {
   try {
     const { id } = req.params;
 
+    // 1. ID biçimini kontrol et.
     if (!mongoose.isValidObjectId(id)) {
       return res.status(404).json({
         error: {
@@ -164,8 +192,29 @@ export async function updateEvent(req, res, next) {
       });
     }
 
+    // 2. Etkinliği bul.
+    const event = await Event.findById(id);
+
+    if (!event) {
+      return res.status(404).json({
+        error: {
+          message: "Event not found",
+        },
+      });
+    }
+
+    // 3. Sahiplik kontrolü.
+    if (!isOwner(event, req.user.id)) {
+      return res.status(403).json({
+        error: {
+          message: "Forbidden",
+        },
+      });
+    }
+
     const updates = req.body;
 
+    // Boş veya geçersiz gövde kontrolü.
     if (
       !updates ||
       typeof updates !== "object" ||
@@ -181,6 +230,7 @@ export async function updateEvent(req, res, next) {
 
     const fields = Object.keys(updates);
 
+    // Owner dahil korunan alanların değiştirilmesini engelle.
     const attemptedProtectedFields = fields.filter((field) =>
       protectedFields.includes(field)
     );
@@ -194,6 +244,7 @@ export async function updateEvent(req, res, next) {
       });
     }
 
+    // İzin verilmeyen alanları reddet.
     const invalidFields = fields.filter(
       (field) => !allowedUpdateFields.includes(field)
     );
@@ -207,6 +258,7 @@ export async function updateEvent(req, res, next) {
       });
     }
 
+    // 4. Sahiplik doğrulandı, etkinliği güncelle.
     const updatedEvent = await Event.findByIdAndUpdate(
       id,
       updates,
@@ -237,11 +289,12 @@ export async function updateEvent(req, res, next) {
 }
 
 // DELETE /events/:id
-// ID ile etkinliği siler.
+// Yalnızca etkinliğin sahibi silebilir.
 export async function deleteEvent(req, res, next) {
   try {
     const { id } = req.params;
 
+    // 1. ID biçimini kontrol et.
     if (!mongoose.isValidObjectId(id)) {
       return res.status(404).json({
         error: {
@@ -250,6 +303,27 @@ export async function deleteEvent(req, res, next) {
       });
     }
 
+    // 2. Etkinliği bul.
+    const event = await Event.findById(id);
+
+    if (!event) {
+      return res.status(404).json({
+        error: {
+          message: "Event not found",
+        },
+      });
+    }
+
+    // 3. Sahiplik kontrolü.
+    if (!isOwner(event, req.user.id)) {
+      return res.status(403).json({
+        error: {
+          message: "Forbidden",
+        },
+      });
+    }
+
+    // 4. Sahiplik doğrulandı, etkinliği sil.
     const deletedEvent = await Event.findByIdAndDelete(id);
 
     if (!deletedEvent) {

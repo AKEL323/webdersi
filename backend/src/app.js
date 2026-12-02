@@ -2,6 +2,7 @@
 import express from "express";
 import cors from "cors";
 
+import authRoutes from "./routes/auth-routes.js";
 import eventRoutes from "./routes/event-routes.js";
 
 const app = express();
@@ -19,7 +20,10 @@ app.get("/health", (req, res) => {
   });
 });
 
-// Etkinlik route'ları
+// Authentication routes
+app.use("/auth", authRoutes);
+
+// Event routes
 app.use("/events", eventRoutes);
 
 // Bulunmayan adresler

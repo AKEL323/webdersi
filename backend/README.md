@@ -217,9 +217,9 @@ Bu nedenle seed iki kez çalıştırıldığında kayıt sayısı 12'ye çıkmaz
 | GET | `/events?category=` | Kategoriye göre filtreler | 200 | 500 |
 | GET | `/events/upcoming` | Bugünkü ve gelecekteki etkinlikleri getirir | 200 | 500 |
 | GET | `/events/:id` | ID ile etkinlik getirir | 200 | 404 |
-| POST | `/events` | Yeni etkinlik oluşturur | 201 | 400 |
-| PATCH | `/events/:id` | Etkinliği günceller | 200 | 400, 404 |
-| DELETE | `/events/:id` | Etkinliği siler | 204 | 404 |
+| POST | `/events` | Yeni etkinlik oluşturur (JWT gerekir) | 201 | 400, 401 |
+| PATCH | `/events/:id` | Yalnızca sahibi günceller (JWT gerekir) | 200 | 400, 401, 403, 404 |
+| DELETE | `/events/:id` | Yalnızca sahibi siler (JWT gerekir) | 204 | 401, 403, 404 |
 
 ### 1. GET /health
 
@@ -529,3 +529,191 @@ Kalıcılık testi:
 - `.env.example` örnek değerler içerir.
 - `node_modules` GitHub'a gönderilmez.
 - Veritabanı şifresi kaynak koduna yazılmaz.
+---
+
+## Sprint 10 - Kimlik ve Yetki
+
+Sprint 10'da kullanıcı kaydı, giriş, JWT tabanlı kimlik doğrulama ve etkinlik sahipliği kontrolü eklenmiştir.
+
+### Kullanılan yeni paketler
+
+- `bcryptjs`: Parolaları hash'lemek ve giriş sırasında karşılaştırmak için.
+- `jsonwebtoken`: JWT token üretmek ve doğrulamak için.
+
+### Yeni ortam değişkenleri
+
+Yerel `.env` dosyasında aşağıdaki değişkenler bulunmalıdır:
+
+```env
+PORT=3000
+STUDENT_NUMBER=YOUR_STUDENT_NUMBER
+MONGODB_URI=mongodb://127.0.0.1:27017/kampus
+JWT_SECRET=UZUN_RASTGELE_GIZLI_ANAHTAR
+JWT_EXPIRES_IN=1h
+```
+
+`JWT_SECRET` uzun ve rastgele bir gizli anahtar olmalıdır. Gerçek değeri GitHub'a gönderilmemelidir. `JWT_EXPIRES_IN` token'ın geçerlilik süresini belirler; örneğin `1h`, bir saat anlamına gelir.
+
+Sunucu başlatılırken `JWT_SECRET` veya `JWT_EXPIRES_IN` tanımlı değilse uygulama hata vererek durur. Kod içerisinde varsayılan gizli anahtar kullanılmaz. `.env.example` dosyasında gerçek olmayan örnek değerler bulunur.
+
+### Kullanıcı modeli
+
+Kullanıcı modeli `src/models/user-model.js` dosyasındadır.
+
+| Alan | Açıklama |
+|---|---|
+| `name` | Kullanıcı adı |
+| `email` | Benzersiz, küçük harfe dönüştürülmüş ve kırpılmış e-posta |
+| `passwordHash` | Hash'lenmiş parola |
+| `createdAt` | Oluşturulma zamanı |
+| `updatedAt` | Güncellenme zamanı |
+
+Parolalar veritabanında düz metin olarak saklanmaz. `bcryptjs` ile hash'lenir. `passwordHash` ve `__v` alanları kullanıcı JSON yanıtlarında gösterilmez.
+
+### Kimlik doğrulama endpoint'leri
+
+| Method | Endpoint | Açıklama | Başarılı yanıt |
+|---|---|---|---|
+| POST | `/auth/register` | Kullanıcı kaydı | 201 |
+| POST | `/auth/login` | Kullanıcı girişi | 200 |
+| GET | `/auth/me` | Token sahibini getirir | 200 |
+
+#### 1. POST /auth/register
+
+Yeni kullanıcı oluşturur.
+
+Örnek istek:
+
+```json
+{
+  "name": "Ayşe",
+  "email": "ayse@ornek.com",
+  "password": "gizli123"
+}
+```
+
+Başarılı kayıt `201 Created` döndürür. Eksik veya geçersiz alanlar ve 6 karakterden kısa parolalar `400 Bad Request`; daha önce kayıtlı e-posta `409 Conflict` döndürür. Yanıtta parola veya `passwordHash` bulunmaz.
+
+#### 2. POST /auth/login
+
+Kullanıcı e-posta ve parola ile giriş yapar.
+
+Örnek istek:
+
+```json
+{
+  "email": "ayse@ornek.com",
+  "password": "gizli123"
+}
+```
+
+Başarılı giriş `200 OK` ve `{ "token": "...", "user": { ... } }` biçiminde yanıt döndürür. Token alanının adı `token` şeklindedir. Yanlış parola ve kayıtlı olmayan e-posta aynı `401 Unauthorized` durum kodunu ve aynı hata mesajını döndürür.
+
+JWT payload içerisinde kullanıcının kimliği `sub` alanında bulunur. Token `process.env.JWT_SECRET` ile imzalanır ve `process.env.JWT_EXPIRES_IN` süresine göre geçerlilik kazanır.
+
+#### 3. GET /auth/me
+
+Giriş yapan kullanıcıyı getirir. İstek başlığında şu biçimde token gönderilmelidir:
+
+```text
+Authorization: Bearer JWT_TOKEN
+```
+
+Geçerli token ile `200 OK` döndürür. Token yoksa, Bearer biçimi hatalıysa, token bozuksa, başka bir secret ile imzalanmışsa veya süresi dolmuşsa `401 Unauthorized` döndürür.
+
+### JWT middleware
+
+Middleware `src/middleware/auth.js` dosyasındadır. Authorization başlığındaki Bearer token'ı `jwt.verify` ile doğrular. Doğrulama başarılıysa kullanıcı kimliğini `req.user.id` alanına aktarır ve isteğin devam etmesine izin verir. Geçersiz token durumunda `401 Unauthorized` döndürür.
+
+### Etkinlik sahipliği ve korumalı rotalar
+
+Her etkinliğin `owner` alanı vardır. Bu alan zorunlu bir ObjectId'dir ve `User` modeline referans verir.
+
+Yeni etkinlik oluşturulurken owner istek body'sinden alınmaz; doğrulanmış token içindeki kullanıcı kimliğinden belirlenir. Aşağıdaki yazma işlemleri JWT gerektirir:
+
+| Method | Endpoint | Yetki |
+|---|---|---|
+| POST | `/events` | Giriş yapmış kullanıcı |
+| PATCH | `/events/:id` | Yalnızca etkinliğin sahibi |
+| DELETE | `/events/:id` | Yalnızca etkinliğin sahibi |
+
+GET endpoint'leri herkese açıktır ve token gerektirmez.
+
+Güncelleme ve silme işlemlerinde önce etkinlik bulunur. Kayıt yoksa `404 Not Found`; kayıt başka kullanıcıya aitse `403 Forbidden` döndürülür. Etkinlik sahibi başarılı PATCH işleminde `200 OK`, başarılı DELETE işleminde `204 No Content` alır. `owner` alanı PATCH ile değiştirilemez.
+
+### Seed işlemi
+
+Seed çalıştırıcısı `src/seed.js` dosyasındadır. `npm run seed` komutu:
+
+1. Mevcut etkinlikleri ve kullanıcıları siler.
+2. Rastgele parolalı bir seed kullanıcısı oluşturur.
+3. Seed kullanıcısının parolasını hash'leyerek saklar.
+4. Altı örnek etkinliğin tamamına seed kullanıcısının ID değerini owner olarak atar.
+
+**Önemli:** Seed işlemi mevcut kullanıcı ve etkinlik kayıtlarını siler. Çalıştırmadan önce bu durum dikkate alınmalıdır. Seed kullanıcısının parolası rastgele oluşturulur ve kullanıcıya açıklanmaz.
+
+```bash
+npm run seed
+```
+
+### Sprint 10 test senaryoları
+
+Aşağıdaki senaryolar geliştirme sırasında manuel olarak kontrol edilmiştir:
+
+| Test | Sonuç |
+|---|---|
+| Yeni kullanıcı kaydı | 201 |
+| Aynı e-posta ile tekrar kayıt | 409 |
+| Eksik kayıt alanı | 400 |
+| 6 karakterden kısa parola | 400 |
+| Doğru bilgilerle giriş | 200 |
+| Yanlış parola ve kayıtlı olmayan e-posta | Aynı mesajla 401 |
+| Token olmadan `/auth/me` | 401 |
+| Bearer öneki olmadan token | 401 |
+| Bozuk token | 401 |
+| Başka secret ile imzalanmış token | 401 |
+| Süresi dolmuş token | 401 |
+| Token olmadan etkinlik oluşturma | 401 |
+| Body'de sahte owner gönderme | Token sahibinin ID'si kullanılır |
+| Başka kullanıcının etkinliğini güncelleme | 403 |
+| Başka kullanıcının etkinliğini silme | 403 |
+| Etkinlik sahibinin güncelleme işlemi | 200 |
+| Etkinlik sahibinin silme işlemi | 204 |
+| Silinen etkinliği tekrar GET ile isteme | 404 |
+
+### Güvenlik kontrolleri
+
+- Gerçek `.env` dosyası `.gitignore` içerisinde tutulur ve Git tarafından takip edilmez.
+- Gerçek JWT secret kaynak koda yazılmaz; `process.env.JWT_SECRET` üzerinden okunur.
+- JWT secret veya geçerlilik süresi tanımlı değilse sunucu başlatılmaz.
+- Kodda varsayılan/yedek secret kullanılmaz.
+- Token doğrulamasında `jwt.decode` yerine `jwt.verify` kullanılır.
+- Kullanıcı parolaları hash'lenerek saklanır.
+- Kullanıcı yanıtlarında `passwordHash` gösterilmez.
+- Etkinlik sahibi token üzerinden belirlenir.
+- Kullanıcılar yalnızca kendilerine ait etkinlikleri güncelleyebilir veya silebilir.
+
+### Sprint 10 dosya yapısına eklenen dosyalar
+
+```text
+src/
+├── controllers/
+│   └── auth-controller.js
+├── middleware/
+│   └── auth.js
+├── models/
+│   └── user-model.js
+└── routes/
+    └── auth-routes.js
+```
+
+Sprint 10 kapsamında ayrıca aşağıdaki dosyalar güncellenmiştir:
+
+- `src/app.js`
+- `src/server.js`
+- `src/seed.js`
+- `src/models/event-model.js`
+- `src/controllers/event-controller.js`
+- `src/routes/event-routes.js`
+- `.env.example`
+- `package.json` ve `package-lock.json`
