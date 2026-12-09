@@ -1,5 +1,5 @@
 
-import type { CampusEvent } from "../../types/campus-event";
+import type { CampusEvent } from "../../types/api";
 import EventCard from "./EventCard";
 
 interface EventListProps {
@@ -18,7 +18,7 @@ function EventList({
   return (
     <>
       {events.map((event) => (
-        <EventCard key={event.id} event={event} />
+        <EventCard key={event._id} event={event} />
       ))}
     </>
   );

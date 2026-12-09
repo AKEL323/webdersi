@@ -1,31 +1,33 @@
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import { useEvents } from "../context/EventContext";
-import type { Category } from "../types/campus-event";
+import type { Category } from "../types/api";
 
 import EventFilter from "../components/events/EventFilter";
 import EventList from "../components/events/EventList";
 
-import {
-  filterByCategory,
-  searchEvents,
-} from "../utils/filter-events";
+const categories: Category[] = [
+  "Seminer",
+  "Atölye",
+  "Söyleşi",
+  "Yarışma",
+];
 
 function EventsPage() {
-  const { events } = useEvents();
+  const {
+    events,
+    loading,
+    error,
+    loadEvents,
+  } = useEvents();
 
   const [searchText, setSearchText] = useState("");
   const [category, setCategory] = useState<Category | "">("");
 
-  const categories: Category[] = [
-    ...new Set(events.map((event) => event.category)),
-  ];
-
-  const filteredEvents = filterByCategory(
-    searchEvents(events, searchText),
-    category
-  );
+  useEffect(() => {
+    void loadEvents(searchText, category);
+  }, [searchText, category, loadEvents]);
 
   return (
     <>
@@ -37,18 +39,36 @@ function EventsPage() {
         onCategoryChange={setCategory}
       />
 
-      <p className="sonuc" aria-live="polite">
-        {filteredEvents.length === 0
-          ? "Aramanıza uygun etkinlik bulunamadı."
-          : `${filteredEvents.length} etkinlik listeleniyor.`}
-      </p>
+      {loading && <p role="status">Yükleniyor...</p>}
 
-      <section className="kart-izgarasi uclu-grid">
-        <EventList
-          events={filteredEvents}
-          emptyText="Aramanıza uygun etkinlik bulunamadı."
-        />
-      </section>
+      {error && (
+        <p className="hata" role="alert">
+          {error}
+        </p>
+      )}
+
+      {!loading && !error && (
+        <>
+          <p className="sonuc" aria-live="polite">
+            {events.length === 0
+              ? searchText || category
+                ? "Aramanıza uygun etkinlik bulunamadı."
+                : "Henüz etkinlik yok."
+              : `${events.length} etkinlik listeleniyor.`}
+          </p>
+
+          <section className="kart-izgarasi uclu-grid">
+            <EventList
+              events={events}
+              emptyText={
+                searchText || category
+                  ? "Aramanıza uygun etkinlik bulunamadı."
+                  : "Henüz etkinlik yok."
+              }
+            />
+          </section>
+        </>
+      )}
     </>
   );
 }

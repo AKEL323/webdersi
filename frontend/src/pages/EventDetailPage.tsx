@@ -1,55 +1,112 @@
+
+import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 
 import { useEvents } from "../context/EventContext";
-import { findEventById } from "../utils/filter-events";
+import { getEventById } from "../api/event-service";
+import { getApiErrorMessage } from "../api/client";
+
+import type { CampusEvent } from "../types/api";
 import EventDetail from "../components/events/EventDetail";
 
 function EventDetailPage() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
+  const { deleteEvent } = useEvents();
 
-  const { events, deleteEvent } = useEvents();
+  const [event, setEvent] = useState<CampusEvent | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
 
-  const selectedEvent = id
-    ? findEventById(events, id)
-    : undefined;
+  useEffect(() => {
+    let active = true;
 
-  if (!selectedEvent) {
+    async function loadEvent() {
+      if (!id) {
+        setError("Etkinlik kimliği bulunamadı.");
+        setLoading(false);
+        return;
+      }
+
+      setLoading(true);
+      setError("");
+
+      try {
+        const data = await getEventById(id);
+
+        if (active) {
+          setEvent(data);
+        }
+      } catch (requestError) {
+        if (active) {
+          setError(getApiErrorMessage(requestError));
+          setEvent(null);
+        }
+      } finally {
+        if (active) {
+          setLoading(false);
+        }
+      }
+    }
+
+    void loadEvent();
+
+    return () => {
+      active = false;
+    };
+  }, [id]);
+
+  async function handleDelete() {
+    if (!event) {
+      return;
+    }
+
+    const confirmed = window.confirm(
+      `"${event.title}" etkinliğini silmek istediğinize emin misiniz?`
+    );
+
+    if (!confirmed) {
+      return;
+    }
+
+    try {
+      await deleteEvent(event._id);
+      navigate("/etkinlikler");
+    } catch (requestError) {
+      setError(getApiErrorMessage(requestError));
+    }
+  }
+
+  if (loading) {
+    return <p role="status">Yükleniyor...</p>;
+  }
+
+  if (error && !event) {
     return (
-      <div className="hata">
-        <p>Böyle bir etkinlik bulunamadı.</p>
-
-        <Link to="/etkinlikler">
-          Etkinlik listesine dön
-        </Link>
+      <div className="hata" role="alert">
+        <p>{error}</p>
+        <Link to="/etkinlikler">Etkinlik listesine dön</Link>
       </div>
     );
   }
 
-  // Etkinlik bilgilerini sabit değişkenlere alıyoruz.
-  const eventId = selectedEvent.id;
-  const eventTitle = selectedEvent.title;
-
-  function handleDelete() {
-    const confirmed = window.confirm(
-      `"${eventTitle}" etkinliğini silmek istediğinize emin misiniz?`
-    );
-
-    if (confirmed) {
-      deleteEvent(eventId);
-      navigate("/etkinlikler");
-    }
-  }
-
   return (
-    <EventDetail
-      event={selectedEvent}
-      onBack={() => navigate("/etkinlikler")}
-      onEdit={(eventId) =>
-        navigate(`/etkinlik-guncelle/${eventId}`)
-      }
-      onDelete={handleDelete}
-    />
+    <>
+      {error && (
+        <p className="hata" role="alert">
+          {error}
+        </p>
+      )}
+
+      <EventDetail
+        event={event ?? undefined}
+        onBack={() => navigate("/etkinlikler")}
+        onEdit={(eventId) =>
+          navigate(`/etkinlik-guncelle/${eventId}`)
+        }
+        onDelete={handleDelete}
+      />
+    </>
   );
 }
 

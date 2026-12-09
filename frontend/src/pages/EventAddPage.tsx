@@ -12,14 +12,15 @@ function EventAddPage() {
   const { addEvent } = useEvents();
   const navigate = useNavigate();
 
-  function handleSubmit(data: EventInput) {
-    const newEvent = addEvent(data);
-    navigate(`/etkinlik/${newEvent.id}`);
+  async function handleSubmit(data: EventInput): Promise<void> {
+    const newEvent = await addEvent(data);
+    navigate(`/etkinlik/${newEvent._id}`);
   }
 
   return (
     <>
       <h2>Etkinlik Ekle</h2>
+
       <EventForm
         onSubmit={handleSubmit}
         submitLabel="Etkinliği kaydet"

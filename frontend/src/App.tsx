@@ -6,12 +6,14 @@ import "./App.css";
 
 import Header from "./components/layout/Header";
 import Footer from "./components/layout/Footer";
+import ProtectedRoute from "./components/auth/ProtectedRoute";
 
 import HomePage from "./pages/HomePage";
 import EventsPage from "./pages/EventsPage";
 import EventDetailPage from "./pages/EventDetailPage";
 import EventAddPage from "./pages/EventAddPage";
 import EventUpdatePage from "./pages/EventUpdatePage";
+import AdminPage from "./pages/AdminPage";
 
 import {
   LoginPage,
@@ -43,13 +45,30 @@ function App() {
           />
 
           <Route
+            path="/yonetim"
+            element={
+              <ProtectedRoute>
+                <AdminPage />
+              </ProtectedRoute>
+            }
+          />
+
+          <Route
             path="/etkinlik-ekle"
-            element={<EventAddPage />}
+            element={
+              <ProtectedRoute>
+                <EventAddPage />
+              </ProtectedRoute>
+            }
           />
 
           <Route
             path="/etkinlik-guncelle/:id"
-            element={<EventUpdatePage />}
+            element={
+              <ProtectedRoute>
+                <EventUpdatePage />
+              </ProtectedRoute>
+            }
           />
 
           <Route path="/giris" element={<LoginPage />} />

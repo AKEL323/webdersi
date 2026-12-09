@@ -1,5 +1,6 @@
 
-import type { CampusEvent } from "../../types/campus-event";
+import { useAuth } from "../../context/AuthContext";
+import type { CampusEvent } from "../../types/api";
 import { formatDate } from "../../utils/format-date";
 
 interface EventDetailProps {
@@ -15,6 +16,8 @@ function EventDetail({
   onEdit,
   onDelete,
 }: EventDetailProps) {
+  const { user } = useAuth();
+
   if (!event) {
     return (
       <div className="hata">
@@ -26,18 +29,10 @@ function EventDetail({
     );
   }
 
+  const isOwner = user?._id === event.owner;
+
   return (
     <article className="detay-kapsayici">
-      {event.image && (
-        <figure className="afis-alani">
-          <img
-            className="afis"
-            src={event.image}
-            alt={`${event.title} afişi`}
-          />
-        </figure>
-      )}
-
       <div className="bilgi-alani">
         <h2>{event.title}</h2>
 
@@ -66,20 +61,24 @@ function EventDetail({
         <p>{event.description}</p>
 
         <div className="buton-grubu">
-          <button
-            type="button"
-            onClick={() => onEdit(event.id)}
-          >
-            Bu etkinliği güncelle
-          </button>
+          {isOwner && (
+            <>
+              <button
+                type="button"
+                onClick={() => onEdit(event._id)}
+              >
+                Bu etkinliği güncelle
+              </button>
 
-          <button
-            type="button"
-            className="ikincil"
-            onClick={onDelete}
-          >
-            Etkinliği sil
-          </button>
+              <button
+                type="button"
+                className="ikincil"
+                onClick={onDelete}
+              >
+                Etkinliği sil
+              </button>
+            </>
+          )}
 
           <button
             type="button"

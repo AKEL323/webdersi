@@ -1,11 +1,18 @@
 
 import { useState, type FormEvent } from "react";
 
-import type { Category, CampusEvent } from "../../types/campus-event";
+import type {
+  Category,
+  CampusEvent,
+} from "../../types/api";
+
 import type { EventInput } from "../../context/EventContext";
 
+import { getApiErrorMessage } from "../../api/client";
+import { apiDateToInputValue, inputDateToApiValue } from "../../utils/format-date";
+
 interface EventFormProps {
-  onSubmit: (data: EventInput) => void;
+  onSubmit: (data: EventInput) => Promise<void>;
   initialEvent?: CampusEvent;
   submitLabel?: string;
 }
@@ -23,45 +30,76 @@ function EventForm({
   submitLabel = "Kaydet",
 }: EventFormProps) {
   const [title, setTitle] = useState(initialEvent?.title ?? "");
+
   const [category, setCategory] = useState<Category | "">(
     initialEvent?.category ?? ""
   );
-  const [date, setDate] = useState(initialEvent?.date ?? "");
+
+  const [date, setDate] = useState(
+    initialEvent ? apiDateToInputValue(initialEvent.date) : ""
+  );
+
   const [time, setTime] = useState(initialEvent?.time ?? "");
+
   const [location, setLocation] = useState(
     initialEvent?.location ?? ""
   );
+
   const [capacity, setCapacity] = useState(
     String(initialEvent?.capacity ?? 100)
   );
+
   const [description, setDescription] = useState(
     initialEvent?.description ?? ""
   );
-  const [image, setImage] = useState(initialEvent?.image ?? "");
 
-  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState("");
+
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
 
-    if (!category) {
+    if (submitting || !category) {
+      return;
+    }
+
+    const apiDate = inputDateToApiValue(date);
+
+    if (!apiDate) {
+      setError("Lütfen geçerli bir tarih girin.");
       return;
     }
 
     const eventData: EventInput = {
       title: title.trim(),
       category,
-      date,
+      date: apiDate,
       time,
       location: location.trim(),
       capacity: Number(capacity),
       description: description.trim(),
-      image: image.trim() || undefined,
     };
 
-    onSubmit(eventData);
+    setSubmitting(true);
+    setError("");
+
+    try {
+      await onSubmit(eventData);
+    } catch (requestError) {
+      setError(getApiErrorMessage(requestError));
+    } finally {
+      setSubmitting(false);
+    }
   }
 
   return (
     <form className="form" onSubmit={handleSubmit}>
+      {error && (
+        <p className="hata" role="alert">
+          {error}
+        </p>
+      )}
+
       <div className="form-row">
         <label htmlFor="title">Etkinlik adı</label>
         <input
@@ -70,16 +108,16 @@ function EventForm({
           type="text"
           value={title}
           onChange={(e) => setTitle(e.target.value)}
-          maxLength={80}
+          maxLength={100}
           required
           placeholder="Etkinlik adını girin"
         />
       </div>
 
       <div className="form-row">
-        <label htmlFor="form-category">Kategori</label>
+        <label htmlFor="category">Kategori</label>
         <select
-          id="form-category"
+          id="category"
           name="category"
           value={category}
           onChange={(e) =>
@@ -143,7 +181,7 @@ function EventForm({
           type="number"
           value={capacity}
           onChange={(e) => setCapacity(e.target.value)}
-          min={1}
+          min={0}
           max={1000}
           required
         />
@@ -162,19 +200,9 @@ function EventForm({
         />
       </div>
 
-      <div className="form-row">
-        <label htmlFor="image">Afiş yolu (isteğe bağlı)</label>
-        <input
-          id="image"
-          name="image"
-          type="text"
-          value={image}
-          onChange={(e) => setImage(e.target.value)}
-          placeholder="Örn. /afis.svg"
-        />
-      </div>
-
-      <button type="submit">{submitLabel}</button>
+      <button type="submit" disabled={submitting}>
+        {submitting ? "Gönderiliyor..." : submitLabel}
+      </button>
     </form>
   );
 }

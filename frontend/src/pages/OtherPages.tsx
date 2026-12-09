@@ -1,66 +1,146 @@
 
 import { useState, type FormEvent } from "react";
-import { Link } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
+
+import axios from "axios";
+
+import { useAuth } from "../context/AuthContext";
+import { register } from "../api/auth-service";
+import { getApiErrorMessage } from "../api/client";
 
 export function LoginPage() {
-  const [message, setMessage] = useState("");
+  const { login } = useAuth();
+  const navigate = useNavigate();
+  const location = useLocation();
 
-  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+  const registrationMessage = (
+    location.state as { message?: string } | null
+  )?.message ?? "";
+
+  const [message, setMessage] = useState(registrationMessage);
+  const [submitting, setSubmitting] = useState(false);
+
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    setMessage(
-      "Form doğrulandı. Gerçek giriş için sunucu tarafı kimlik doğrulaması gerekir."
-    );
+
+    if (submitting) return;
+
+    const form = new FormData(event.currentTarget);
+    const email = String(form.get("email") ?? "");
+    const password = String(form.get("password") ?? "");
+
+    setSubmitting(true);
+    setMessage("");
+
+    try {
+      await login({ email, password });
+      navigate("/yonetim");
+    } catch (error) {
+      if (
+        axios.isAxiosError(error) &&
+        error.response?.status === 401
+      ) {
+        setMessage("E-posta ya da şifre hatalı.");
+      } else {
+        setMessage(getApiErrorMessage(error));
+      }
+    } finally {
+      setSubmitting(false);
+    }
   }
 
   return (
     <>
       <h2>Giriş Yap</h2>
+
       <form className="form" onSubmit={handleSubmit}>
         <div className="form-row">
-          <label htmlFor="login-email">E-posta</label>
-          <input id="login-email" name="email" type="email" required />
-        </div>
-
-        <div className="form-row">
-          <label htmlFor="login-password">Şifre</label>
+          <label htmlFor="email">E-posta</label>
           <input
-            id="login-password"
-            name="password"
-            type="password"
-            minLength={8}
+            id="email"
+            name="email"
+            type="email"
             required
           />
         </div>
 
-        <button type="submit">Giriş Yap</button>
+        <div className="form-row">
+          <label htmlFor="password">Şifre</label>
+          <input
+            id="password"
+            name="password"
+            type="password"
+            minLength={6}
+            required
+          />
+        </div>
+
+        <button type="submit" disabled={submitting}>
+          {submitting ? "Giriş yapılıyor..." : "Giriş Yap"}
+        </button>
       </form>
 
-      <p><Link to="/kayit">Hesap oluştur</Link></p>
-      <p><Link to="/sifremi-unuttum">Şifremi unuttum</Link></p>
+      {message && <p role="alert">{message}</p>}
 
-      {message && <p role="status">{message}</p>}
+      <p>
+        <Link to="/kayit">Hesap oluştur</Link>
+      </p>
+
+      <p>
+        <Link to="/sifremi-unuttum">Şifremi unuttum</Link>
+      </p>
     </>
   );
 }
 
 export function RegisterPage() {
-  const [message, setMessage] = useState("");
+  const navigate = useNavigate();
 
-  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+  const [message, setMessage] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
 
+    if (submitting) return;
+
     const form = new FormData(event.currentTarget);
-    const password = form.get("password");
-    const confirmation = form.get("confirmation");
+
+    const name = String(form.get("name") ?? "");
+    const email = String(form.get("email") ?? "");
+    const password = String(form.get("password") ?? "");
+    const confirmation = String(
+      form.get("confirmation") ?? ""
+    );
 
     if (password !== confirmation) {
       setMessage("Şifreler birbiriyle eşleşmiyor.");
       return;
     }
 
-    setMessage(
-      "Form doğrulandı. Gerçek hesap oluşturmak için sunucu bağlantısı gerekir."
-    );
+    setSubmitting(true);
+    setMessage("");
+
+    try {
+      await register({ name, email, password });
+
+      navigate("/giris", {
+        state: {
+          message: "Kayıt başarılı. Şimdi giriş yapabilirsiniz.",
+        },
+      });
+    } catch (error) {
+      if (
+        axios.isAxiosError(error) &&
+        error.response?.status === 409
+      ) {
+        setMessage("Bu e-posta zaten kayıtlı.");
+      } else {
+        setMessage(getApiErrorMessage(error));
+      }
+    } finally {
+      setSubmitting(false);
+    }
   }
 
   return (
@@ -69,14 +149,18 @@ export function RegisterPage() {
 
       <form className="form" onSubmit={handleSubmit}>
         <div className="form-row">
-          <label htmlFor="register-name">Ad Soyad</label>
-          <input id="register-name" name="name" required />
+          <label htmlFor="name">Ad Soyad</label>
+          <input
+            id="name"
+            name="name"
+            required
+          />
         </div>
 
         <div className="form-row">
-          <label htmlFor="register-email">E-posta</label>
+          <label htmlFor="email">E-posta</label>
           <input
-            id="register-email"
+            id="email"
             name="email"
             type="email"
             required
@@ -84,31 +168,37 @@ export function RegisterPage() {
         </div>
 
         <div className="form-row">
-          <label htmlFor="register-password">Şifre</label>
+          <label htmlFor="password">Şifre</label>
           <input
-            id="register-password"
+            id="password"
             name="password"
             type="password"
-            minLength={8}
+            minLength={6}
             required
           />
         </div>
 
         <div className="form-row">
-          <label htmlFor="register-confirmation">Şifre Tekrar</label>
+          <label htmlFor="confirmation">Şifre Tekrar</label>
           <input
-            id="register-confirmation"
+            id="confirmation"
             name="confirmation"
             type="password"
-            minLength={8}
+            minLength={6}
             required
           />
         </div>
 
-        <button type="submit">Kayıt Ol</button>
+        <button type="submit" disabled={submitting}>
+          {submitting ? "Kayıt yapılıyor..." : "Kayıt Ol"}
+        </button>
       </form>
 
-      {message && <p role="status">{message}</p>}
+      {message && <p role="alert">{message}</p>}
+
+      <p>
+        <Link to="/giris">Giriş sayfasına dön</Link>
+      </p>
     </>
   );
 }
@@ -118,6 +208,7 @@ export function ForgotPasswordPage() {
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+
     setMessage(
       "E-posta alanı doğrulandı. Gerçek şifre sıfırlama için sunucu ve e-posta hizmeti gerekir."
     );
@@ -142,7 +233,10 @@ export function ForgotPasswordPage() {
       </form>
 
       {message && <p role="status">{message}</p>}
-      <p><Link to="/giris">Giriş sayfasına dön</Link></p>
+
+      <p>
+        <Link to="/giris">Giriş sayfasına dön</Link>
+      </p>
     </>
   );
 }
@@ -164,6 +258,7 @@ export function ContactPage() {
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+
     setMessage(
       "Form alanları doğrulandı. Mesajın gönderilmesi için sunucu bağlantısı gerekir."
     );
@@ -176,7 +271,11 @@ export function ContactPage() {
       <form className="form" onSubmit={handleSubmit}>
         <div className="form-row">
           <label htmlFor="contact-name">Ad Soyad</label>
-          <input id="contact-name" name="name" required />
+          <input
+            id="contact-name"
+            name="name"
+            required
+          />
         </div>
 
         <div className="form-row">

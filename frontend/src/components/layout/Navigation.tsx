@@ -1,24 +1,24 @@
 
 import { NavLink } from "react-router-dom";
+import { useAuth } from "../../context/AuthContext";
 
-const menuItems: {
+const publicMenuItems: {
   label: string;
   to: string;
   end?: boolean;
 }[] = [
   { label: "Ana Sayfa", to: "/", end: true },
   { label: "Etkinlikler", to: "/etkinlikler" },
-  { label: "Ekle", to: "/etkinlik-ekle" },
   { label: "Hakkımızda", to: "/hakkimizda" },
   { label: "İletişim", to: "/iletisim" },
-  { label: "Giriş", to: "/giris" },
-  { label: "Kayıt", to: "/kayit" },
 ];
 
 function Navigation() {
+  const { user, loading, logout } = useAuth();
+
   return (
     <nav className="menu" aria-label="Ana menü">
-      {menuItems.map((item) => (
+      {publicMenuItems.map((item) => (
         <NavLink
           key={item.to}
           to={item.to}
@@ -27,6 +27,41 @@ function Navigation() {
           {item.label}
         </NavLink>
       ))}
+
+      {!loading && user && (
+        <>
+          <NavLink to="/etkinlik-ekle">
+            Ekle
+          </NavLink>
+
+          <NavLink to="/yonetim">
+            Yönetim
+          </NavLink>
+
+          <span className="menu-user">
+            {user.name}
+          </span>
+
+          <NavLink
+            to="/"
+            onClick={() => logout()}
+          >
+            Çıkış
+          </NavLink>
+        </>
+      )}
+
+      {!loading && !user && (
+        <>
+          <NavLink to="/giris">
+            Giriş
+          </NavLink>
+
+          <NavLink to="/kayit">
+            Kayıt
+          </NavLink>
+        </>
+      )}
     </nav>
   );
 }

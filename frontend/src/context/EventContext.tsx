@@ -1,21 +1,44 @@
 
 import {
   createContext,
+  useCallback,
   useContext,
+  useEffect,
   useState,
   type ReactNode,
 } from "react";
 
-import type { CampusEvent } from "../types/campus-event";
-import { events as initialEvents } from "../data/events";
+import {
+  createEvent as createEventRequest,
+  deleteEvent as deleteEventRequest,
+  getEvents,
+  updateEvent as updateEventRequest,
+} from "../api/event-service";
 
-export type EventInput = Omit<CampusEvent, "id">;
+import { getApiErrorMessage } from "../api/client";
+
+import type {
+  CampusEvent,
+  Category,
+  EventPayload,
+} from "../types/api";
+
+export type EventInput = EventPayload;
 
 interface EventContextType {
   events: CampusEvent[];
-  addEvent: (event: EventInput) => CampusEvent;
-  updateEvent: (id: string, event: EventInput) => void;
-  deleteEvent: (id: string) => void;
+  loading: boolean;
+  error: string;
+  loadEvents: (
+    search?: string,
+    category?: Category | ""
+  ) => Promise<void>;
+  addEvent: (event: EventInput) => Promise<CampusEvent>;
+  updateEvent: (
+    id: string,
+    event: Partial<EventInput>
+  ) => Promise<CampusEvent>;
+  deleteEvent: (id: string) => Promise<void>;
 }
 
 const EventContext = createContext<EventContextType | undefined>(
@@ -27,30 +50,73 @@ interface EventProviderProps {
 }
 
 export function EventProvider({ children }: EventProviderProps) {
-  const [events, setEvents] = useState<CampusEvent[]>(initialEvents);
+  const [events, setEvents] = useState<CampusEvent[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
 
-  function addEvent(eventData: EventInput): CampusEvent {
-    const newEvent: CampusEvent = {
-      ...eventData,
-      id: `event-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-    };
+  // Etkinlikleri backend'den getirir.
+  const loadEvents = useCallback(
+    async (
+      search = "",
+      category: Category | "" = ""
+    ): Promise<void> => {
+      setLoading(true);
+      setError("");
 
-    setEvents((currentEvents) => [...currentEvents, newEvent]);
+      try {
+        const data = await getEvents(search, category);
+        setEvents(data);
+      } catch (requestError) {
+        setError(getApiErrorMessage(requestError));
+        setEvents([]);
+      } finally {
+        setLoading(false);
+      }
+    },
+    []
+  );
 
-    return newEvent;
+  // Uygulama açıldığında etkinlik listesini yükler.
+  useEffect(() => {
+    void loadEvents();
+  }, [loadEvents]);
+
+  // Yeni etkinliği backend'e kaydeder.
+  async function addEvent(
+    eventData: EventInput
+  ): Promise<CampusEvent> {
+    const createdEvent = await createEventRequest(eventData);
+
+    setEvents((currentEvents) => [
+      ...currentEvents,
+      createdEvent,
+    ]);
+
+    return createdEvent;
   }
 
-  function updateEvent(id: string, eventData: EventInput): void {
+  // Etkinliği backend'de günceller.
+  async function updateEvent(
+    id: string,
+    eventData: Partial<EventInput>
+  ): Promise<CampusEvent> {
+    const updatedEvent = await updateEventRequest(id, eventData);
+
     setEvents((currentEvents) =>
       currentEvents.map((event) =>
-        event.id === id ? { ...eventData, id } : event
+        event._id === id ? updatedEvent : event
       )
     );
+
+    return updatedEvent;
   }
 
-  function deleteEvent(id: string): void {
+  // Etkinliği backend'den siler.
+  async function deleteEvent(id: string): Promise<void> {
+    await deleteEventRequest(id);
+
     setEvents((currentEvents) =>
-      currentEvents.filter((event) => event.id !== id)
+      currentEvents.filter((event) => event._id !== id)
     );
   }
 
@@ -58,6 +124,9 @@ export function EventProvider({ children }: EventProviderProps) {
     <EventContext.Provider
       value={{
         events,
+        loading,
+        error,
+        loadEvents,
         addEvent,
         updateEvent,
         deleteEvent,
